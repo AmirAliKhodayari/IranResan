@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="fa">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IranResan</title>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js"></script>
+
+<style>
+body{margin:0;background:#0e1621;color:white;font-family:sans-serif;}
+#loginBox,#chatBox{width:100%;max-width:400px;margin:0 auto;}
+#loginBox{display:flex;flex-direction:column;gap:10px;padding:50px;}
+#chatBox{display:none;flex-direction:column;height:100vh;}
+input{padding:10px;border-radius:8px;border:none;width:100%;box-sizing:border-box;}
+button{padding:10px;background:#2b5278;color:white;border:none;border-radius:8px;cursor:pointer;margin-top:5px;}
+.messages{flex:1;overflow:auto;padding:10px;background:#17212b;border-radius:8px;margin-top:10px;}
+.message{margin:5px 0;padding:10px;border-radius:10px;background:#182533;}
+.admin{color:#4fc3f7;font-weight:bold;}
+img.msg-img{max-width:150px;border-radius:8px;margin-top:5px;}
+#msgInput,#imageUpload{margin-top:10px;}
+</style>
+</head>
+<body>
+
+<div id="loginBox">
+<h2>IranResan - ورود / ثبت نام</h2>
+<input type="email" id="email" placeholder="ایمیل">
+<input type="password" id="password" placeholder="رمز">
+<button onclick="login()">ورود / ثبت نام</button>
+</div>
+
+<div id="chatBox">
+<h3>چت عمومی <span id="adminBadge"></span></h3>
+<div class="messages" id="messages"></div>
+<input type="file" id="imageUpload">
+<input type="text" id="msgInput" placeholder="پیام بنویس...">
+<button onclick="sendMessage()">ارسال</button>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+import { getFirestore, collection, addDoc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { getStorage, ref, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-storage.js";
+
+// :fire: firebaseConfig خودتو اینجا جایگزین کن
+const firebaseConfig = {
+  apiKey: "YOUR_KEY",
+  authDomain: "YOUR_DOMAIN",
+  projectId: "YOUR_PROJECT",
+  storageBucket: "YOUR_BUCKET",
+  messagingSenderId: "YOUR_ID",
+  appId: "YOUR_APP"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth();
+const db = getFirestore();
+const storage = getStorage();
+
+let currentUser;
+
+// :crown: ایمیل ادمین
+const ADMIN_EMAIL = "your@email.com";
+
+window.login = async function(){
+  const email = document.getElementById("email").value;
+  const pass = document.getElementById("password").value;
+
+  try{
+    await signInWithEmailAndPassword(auth,email,pass);
+  }catch{
+    await createUserWithEmailAndPassword(auth,email,pass);
+  }
+}
+
+onAuthStateChanged(auth,(user)=>{
+  if(user){
+    currentUser = user;
+    document.getElementById("loginBox").style.display="none";
+    document.getElementById("chatBox").style.display="flex";
+
+    if(user.email === ADMIN_EMAIL){
+      document.getElementById("adminBadge").innerHTML=":heavy_check_mark: ادمین";
+    }
+
+    loadMessages();
+  }
+});
+
+async function loadMessages(){
+  const q = query(collection(db,"messages"),orderBy("time"));
+  onSnapshot(q,(snapshot)=>{
+    const msgBox=document.getElementById("messages");
+    msgBox.innerHTML="";
+    snapshot.forEach(doc=>{
+      const data=doc.data();
+      let div=document.createElement("div");
+      div.className="message";
+      let name = data.email === ADMIN_EMAIL ? <span class="admin">${data.email} ✔</span> : data.email;
+      div.innerHTML=${name}<br>${data.text || ""}${data.image ? <br><img src="${data.image}" class="msg-img"> : ""};
+      msgBox.appendChild(div);
+    });
+  });
+}
+window.sendMessage = async function(){
+  const text=document.getElementById("msgInput").value;
+  const file=document.getElementById("imageUpload").files[0];
+  let imageURL="";
+
+  if(file){
+    const storageRef=ref(storage,"images/"+file.name);
+    await uploadBytes(storageRef,file);
+    imageURL=await getDownloadURL(storageRef);
+  }
+
+  await addDoc(collection(db,"messages"),{
+    email:currentUser.email,
+    text:text,
+    image:imageURL,
+    time:Date.now()
+  });
+
+  document.getElementById("msgInput").value="";
+}
+
+</script>
+
+</body>
+</html>
+
